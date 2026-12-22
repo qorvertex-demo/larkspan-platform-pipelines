@@ -1,0 +1,39 @@
+name: setup-toolchain
+description: Install the language toolchain a Larkspan service builds with.
+inputs:
+  language:
+    description: go, java, dotnet, python, node, ruby or php
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: inputs.language == 'go'
+      uses: actions/setup-go@v5
+      with:
+        go-version: "1.23"
+    - if: inputs.language == 'java'
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "21"
+    - if: inputs.language == 'dotnet'
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: "8.0.x"
+    - if: inputs.language == 'python'
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - if: inputs.language == 'node'
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - if: inputs.language == 'ruby'
+      uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: "3.3"
+        bundler-cache: true
+    - if: inputs.language == 'php'
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: "8.3"

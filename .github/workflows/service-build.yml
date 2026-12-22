@@ -1,0 +1,74 @@
+# Builds one Larkspan service: test, then build and push its image.
+name: service-build
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: The service's name; also its image name.
+        type: string
+        required: true
+      language:
+        description: go, java, dotnet, python, node, ruby or php
+        type: string
+        required: true
+      test-command:
+        description: Overrides the language's default test command.
+        type: string
+        default: ""
+      dockerfile:
+        type: string
+        default: Dockerfile
+      context:
+        type: string
+        default: .
+      registry:
+        type: string
+        default: registry.larkspan.example
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: qorvertex-demo/larkspan-platform-pipelines/actions/setup-toolchain@v2
+        with:
+          language: ${{ inputs.language }}
+      - name: Test
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+          LANGUAGE: ${{ inputs.language }}
+        run: |
+          if [ -n "$TEST_COMMAND" ]; then eval "$TEST_COMMAND"; exit; fi
+          case "$LANGUAGE" in
+            go) go test ./... ;;
+            java) mvn -B verify ;;
+            dotnet) dotnet test ;;
+            python) pip install -e '.[test]' && pytest ;;
+            node) npm ci && npm test ;;
+            ruby) bundle exec rails test ;;
+            php) composer install && vendor/bin/phpunit ;;
+          esac
+
+  image:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to the registry
+        env:
+          REGISTRY: ${{ inputs.registry }}
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+        run: echo "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
+      - name: Build and push
+        env:
+          IMAGE: ${{ inputs.registry }}/${{ inputs.service }}:${{ github.sha }}
+          DOCKERFILE: ${{ inputs.dockerfile }}
+          CONTEXT: ${{ inputs.context }}
+        run: |
+          docker build -f "$DOCKERFILE" -t "$IMAGE" "$CONTEXT"
+          docker push "$IMAGE"
