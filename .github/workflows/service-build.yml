@@ -1,11 +1,13 @@
-# Builds one Larkspan service: test, then build and push its image.
+# Builds and deploys one Larkspan service: test, build and push its image,
+# then set the new tag in its Argo CD Application in platform-deploy, which
+# Argo CD rolls out (GitOps: this pipeline never talks to the cluster).
 name: service-build
 
 on:
   workflow_call:
     inputs:
       service:
-        description: The service's name; also its image name.
+        description: The service's name; also its image and Argo CD Application name.
         type: string
         required: true
       language:
@@ -25,6 +27,14 @@ on:
       registry:
         type: string
         default: registry.larkspan.example
+      deploy:
+        description: Set the new image in platform-deploy for Argo CD to roll out.
+        type: boolean
+        default: true
+      environment:
+        description: The platform-deploy environment directory under argocd/apps.
+        type: string
+        default: production
 
 permissions:
   contents: read
@@ -34,7 +44,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: qorvertex-demo/larkspan-platform-pipelines/actions/setup-toolchain@v2
+      - uses: qorvertex-demo/larkspan-platform-pipelines/actions/setup-toolchain@v3
         with:
           language: ${{ inputs.language }}
       - name: Test
@@ -58,17 +68,38 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Log in to the registry
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ secrets.REGISTRY_USER }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          push: true
+          tags: ${{ inputs.registry }}/${{ inputs.service }}:${{ github.sha }}
+
+  deploy:
+    if: inputs.deploy && github.ref == 'refs/heads/main'
+    needs: image
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment }}
+    concurrency: platform-deploy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: qorvertex-demo/larkspan-platform-deploy
+          token: ${{ secrets.PLATFORM_DEPLOY_TOKEN }}
+      - name: Set the new image tag
         env:
-          REGISTRY: ${{ inputs.registry }}
-          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
-          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
-        run: echo "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
-      - name: Build and push
-        env:
-          IMAGE: ${{ inputs.registry }}/${{ inputs.service }}:${{ github.sha }}
-          DOCKERFILE: ${{ inputs.dockerfile }}
-          CONTEXT: ${{ inputs.context }}
+          APP: argocd/apps/${{ inputs.environment }}/${{ inputs.service }}.yaml
+          TAG: ${{ github.sha }}
         run: |
-          docker build -f "$DOCKERFILE" -t "$IMAGE" "$CONTEXT"
-          docker push "$IMAGE"
+          test -f "$APP" || { echo "no Argo CD Application at $APP" >&2; exit 1; }
+          yq -i '.spec.source.helm.valuesObject.image.tag = strenv(TAG)' "$APP"
+          git config user.name "larkspan-ci"
+          git config user.email "ci@larkspan.example"
+          git commit -am "deploy ${{ inputs.service }} ${TAG:0:12} to ${{ inputs.environment }}"
+          git push

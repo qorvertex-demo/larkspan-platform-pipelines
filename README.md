@@ -12,10 +12,10 @@ this one with a few inputs:
 ```yaml
 jobs:
   service:
-    uses: qorvertex-demo/larkspan-platform-pipelines/.github/workflows/service-build.yml@v2
+    uses: qorvertex-demo/larkspan-platform-pipelines/.github/workflows/service-build.yml@v3
     with:
-      service: warehouse
-      language: ruby
+      service: order-service
+      language: java
     secrets: inherit
 ```
 
