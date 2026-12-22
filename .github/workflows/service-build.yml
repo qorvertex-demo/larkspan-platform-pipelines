@@ -7,7 +7,11 @@ on:
   workflow_call:
     inputs:
       service:
-        description: The service's name; also its image and Argo CD Application name.
+        description: The service's name; also its Argo CD Application's name.
+        type: string
+        required: true
+      image:
+        description: The image to build and push, without a tag (registry/name).
         type: string
         required: true
       language:
@@ -25,6 +29,7 @@ on:
         type: string
         default: .
       registry:
+        description: The registry to log in to; the one the image is pushed to.
         type: string
         default: registry.larkspan.example
       deploy:
@@ -44,7 +49,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: qorvertex-demo/larkspan-platform-pipelines/actions/setup-toolchain@v3
+      - uses: qorvertex-demo/larkspan-platform-pipelines/actions/setup-toolchain@v4
         with:
           language: ${{ inputs.language }}
       - name: Test
@@ -79,7 +84,7 @@ jobs:
           context: ${{ inputs.context }}
           file: ${{ inputs.dockerfile }}
           push: true
-          tags: ${{ inputs.registry }}/${{ inputs.service }}:${{ github.sha }}
+          tags: ${{ inputs.image }}:${{ github.sha }}
 
   deploy:
     if: inputs.deploy && github.ref == 'refs/heads/main'

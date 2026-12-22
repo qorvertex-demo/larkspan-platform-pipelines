@@ -12,9 +12,10 @@ this one with a few inputs:
 ```yaml
 jobs:
   service:
-    uses: qorvertex-demo/larkspan-platform-pipelines/.github/workflows/service-build.yml@v3
+    uses: qorvertex-demo/larkspan-platform-pipelines/.github/workflows/service-build.yml@v4
     with:
       service: order-service
+      image: registry.larkspan.example/larkspan-order-service
       language: java
     secrets: inherit
 ```
@@ -25,8 +26,9 @@ jobs:
 |---|---|
 | `v2` (2023) | tests, then builds and pushes `registry.larkspan.example/<service>:<sha>` |
 | `v3` (2024) | the same, then deploys: it sets the new tag in the service's Argo CD Application in `platform-deploy`, and Argo CD rolls it out |
+| `v4` (2025) | the caller names its image (`image:`) instead of the template deriving it from the service name |
 
-Pin a major tag (`@v3`). A breaking change to the inputs gets a new major.
+Pin a major tag (`@v4`). A breaking change to the inputs gets a new major.
 
 ## Not run
 
